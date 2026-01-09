@@ -89,6 +89,25 @@ export const COMMAND_HELP = {
       "Use with caution for destructive operations"
     ]
   },
+  "git-init": {
+    title: "🚀 Initialize Git Repository",
+    description: "Initialize a local folder as a Git repository",
+    usage: "/git-init path: [optional path]",
+    examples: [
+      "/git-init",
+      "/git-init path: /home/user/new-project",
+      "/git-init path: ../my-folder"
+    ],
+    parameters: [
+      { name: "path", description: "Path to the folder to initialize (defaults to current directory)", required: false }
+    ],
+    notes: [
+      "Creates a new Git repository if one doesn't exist",
+      "Creates the directory if it doesn't exist",
+      "Detects and reports existing repositories",
+      "Initializes with 'main' as the default branch"
+    ]
+  },
   worktree: {
     title: "🌿 Create Git Worktree",
     description: "Create a new Git worktree and start a bot instance for it",
@@ -864,8 +883,8 @@ export function createHelpHandlers(deps: HelpHandlerDeps) {
                 inline: false
               },
               {
-                name: "📂 Git Commands", 
-                value: "`/git` - Execute git commands\n`/worktree` - Create worktrees\n`/worktree-list` - List worktrees\n`/worktree-remove` - Remove worktree\n`/worktree-bots` - List bot instances\n`/worktree-kill` - Kill bot instance",
+                name: "📂 Git Commands",
+                value: "`/git` - Execute git commands\n`/git-init` - Initialize local folder as repository\n`/worktree` - Create worktrees\n`/worktree-list` - List worktrees\n`/worktree-remove` - Remove worktree\n`/worktree-bots` - List bot instances\n`/worktree-kill` - Kill bot instance",
                 inline: false
               },
               {

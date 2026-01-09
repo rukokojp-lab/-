@@ -9,6 +9,14 @@ export const gitCommands = [
       option.setName('command')
         .setDescription('Git command to execute')
         .setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName('git-init')
+    .setDescription('Initialize a local folder as Git repository')
+    .addStringOption(option =>
+      option.setName('path')
+        .setDescription('Path to the folder to initialize (default: current directory)')
+        .setRequired(false)),
   
   new SlashCommandBuilder()
     .setName('worktree')
@@ -67,6 +75,13 @@ export function createGitHandlers(deps: GitHandlerDeps) {
     async onGit(_ctx: any, command: string): Promise<string> {
       const { executeGitCommand } = await import("./handler.ts");
       return await executeGitCommand(workDir, `git ${command}`);
+    },
+
+    // deno-lint-ignore no-explicit-any
+    async onGitInit(_ctx: any, targetPath?: string) {
+      const { initRepository } = await import("./handler.ts");
+      const path = targetPath || workDir;
+      return await initRepository(path);
     },
     
     // deno-lint-ignore no-explicit-any

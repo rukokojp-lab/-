@@ -419,7 +419,7 @@ export async function createClaudeCodeBot(config: BotConfig) {
         try {
           const result = await gitHandlers.onGit(ctx, command);
           const formatted = formatGitOutput(command, result);
-          
+
           const { embed } = createFormattedEmbed(
             formatted.isError ? '❌ Git Command Error' : '✅ Git Command Result',
             formatted.formatted,
@@ -436,9 +436,45 @@ export async function createClaudeCodeBot(config: BotConfig) {
           );
 
           await ctx.editReply({ embeds: [embed] });
-          
+
           // Report crash for monitoring
           await crashHandler.reportCrash('main', error instanceof Error ? error : new Error(String(error)), 'git', `Command: ${command}`);
+        }
+      }
+    }],
+    ['git-init', {
+      execute: async (ctx: InteractionContext) => {
+        await ctx.deferReply();
+        const targetPath = ctx.getString('path');
+        try {
+          const result = await gitHandlers.onGitInit(ctx, targetPath || undefined);
+
+          const color = result.success ? (result.isNewRepo ? 0x00ff00 : 0x00ffff) : 0xff0000;
+          const title = result.success
+            ? (result.isNewRepo ? '✅ Repository Initialized' : '📁 Existing Repository')
+            : '❌ Initialization Failed';
+
+          await ctx.editReply({
+            embeds: [{
+              color,
+              title,
+              fields: [
+                { name: 'Path', value: result.path, inline: false },
+                { name: 'Result', value: `\`\`\`\n${result.message}\n\`\`\``, inline: false }
+              ],
+              timestamp: new Date().toISOString()
+            }]
+          });
+        } catch (error) {
+          const errorFormatted = formatError(error instanceof Error ? error : new Error(String(error)), 'git-init');
+          const { embed } = createFormattedEmbed(
+            '❌ Git Init Exception',
+            errorFormatted.formatted,
+            0xff0000
+          );
+          await ctx.editReply({ embeds: [embed] });
+
+          await crashHandler.reportCrash('main', error instanceof Error ? error : new Error(String(error)), 'git', 'Command: git-init');
         }
       }
     }],

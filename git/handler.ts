@@ -170,6 +170,76 @@ export async function removeWorktree(workDir: string, branch: string): Promise<W
   return { result, fullPath: worktreePathToRemove, baseDir: baseWorkDir };
 }
 
+export interface InitRepositoryResult {
+  success: boolean;
+  message: string;
+  path: string;
+  isNewRepo: boolean;
+}
+
+export async function initRepository(targetPath: string): Promise<InitRepositoryResult> {
+  try {
+    // Check if directory exists
+    try {
+      const stat = await Deno.stat(targetPath);
+      if (!stat.isDirectory) {
+        return {
+          success: false,
+          message: `Error: '${targetPath}' is not a directory.`,
+          path: targetPath,
+          isNewRepo: false
+        };
+      }
+    } catch {
+      // Directory doesn't exist, create it
+      await Deno.mkdir(targetPath, { recursive: true });
+    }
+
+    // Check if it's already a git repository
+    try {
+      await Deno.stat(`${targetPath}/.git`);
+      // Already a git repository
+      const { stdout: branch } = await exec("git branch --show-current", { cwd: targetPath });
+      return {
+        success: true,
+        message: `Directory is already a Git repository. Current branch: ${branch.trim() || 'main'}`,
+        path: targetPath,
+        isNewRepo: false
+      };
+    } catch {
+      // Not a git repository yet, initialize it
+    }
+
+    // Initialize git repository
+    const initResult = await executeGitCommand(targetPath, "git init");
+    if (initResult.startsWith('Execution error:') || initResult.startsWith('Error:')) {
+      return {
+        success: false,
+        message: initResult,
+        path: targetPath,
+        isNewRepo: false
+      };
+    }
+
+    // Create initial branch (main)
+    await executeGitCommand(targetPath, "git checkout -b main");
+
+    return {
+      success: true,
+      message: `Git repository initialized successfully.\n${initResult}`,
+      path: targetPath,
+      isNewRepo: true
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: `Failed to initialize repository: ${error instanceof Error ? error.message : String(error)}`,
+      path: targetPath,
+      isNewRepo: false
+    };
+  }
+}
+
 export async function getGitStatus(workDir: string): Promise<GitStatus> {
   try {
     // Get git status with better formatting
