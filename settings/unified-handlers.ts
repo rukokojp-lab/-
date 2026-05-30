@@ -820,101 +820,651 @@ function formatDuration(ms: number): string {
   return `${seconds}s`;
 }
 
-// Placeholder implementations for remaining functions
-async function handleOutputSettings(ctx: any, settings: any, updateSettings: any, action?: string, value?: string) {
+// Output settings management
+async function handleOutputSettings(ctx: any, settings: UnifiedBotSettings, updateSettings: any, action?: string, value?: string) {
+  if (!action) {
+    await ctx.editReply({
+      embeds: [{
+        color: 0x0099ff,
+        title: '🎨 Output Settings',
+        description: 'Available actions: `toggle-highlighting`, `toggle-paging`, `set-max-length`, `set-timestamp`',
+        fields: [{
+          name: 'Current Settings',
+          value: `Code Highlighting: ${settings.codeHighlighting ? 'On' : 'Off'}\nAuto-Page Long Output: ${settings.autoPageLongOutput ? 'On' : 'Off'}\nMax Output Length: ${settings.maxOutputLength}\nTimestamp Format: ${settings.timestampFormat}`,
+          inline: false
+        }],
+        timestamp: true
+      }]
+    });
+    return;
+  }
+
+  switch (action) {
+    case 'toggle-highlighting': {
+      const next = !settings.codeHighlighting;
+      updateSettings({ codeHighlighting: next });
+      await ctx.editReply({
+        embeds: [{
+          color: 0x00ff00,
+          title: '✅ Code Highlighting Updated',
+          description: `Code highlighting: **${next ? 'Enabled' : 'Disabled'}**`,
+          timestamp: true
+        }]
+      });
+      break;
+    }
+
+    case 'toggle-paging': {
+      const next = !settings.autoPageLongOutput;
+      updateSettings({ autoPageLongOutput: next });
+      await ctx.editReply({
+        embeds: [{
+          color: 0x00ff00,
+          title: '✅ Auto-Paging Updated',
+          description: `Auto-page long output: **${next ? 'Enabled' : 'Disabled'}**`,
+          timestamp: true
+        }]
+      });
+      break;
+    }
+
+    case 'set-max-length': {
+      const length = parseInt(value || '', 10);
+      if (isNaN(length) || length < 100 || length > 100000) {
+        await ctx.editReply({
+          content: 'Max output length must be a number between 100 and 100000.',
+          ephemeral: true
+        });
+        return;
+      }
+      updateSettings({ maxOutputLength: length });
+      await ctx.editReply({
+        embeds: [{
+          color: 0x00ff00,
+          title: '✅ Max Output Length Updated',
+          description: `Max output length set to: **${length}** characters`,
+          timestamp: true
+        }]
+      });
+      break;
+    }
+
+    case 'set-timestamp': {
+      const validFormats = ['relative', 'absolute', 'both'];
+      if (!value || !validFormats.includes(value)) {
+        await ctx.editReply({
+          content: `Invalid timestamp format. Available options: ${validFormats.join(', ')}`,
+          ephemeral: true
+        });
+        return;
+      }
+      updateSettings({ timestampFormat: value as 'relative' | 'absolute' | 'both' });
+      await ctx.editReply({
+        embeds: [{
+          color: 0x00ff00,
+          title: '✅ Timestamp Format Updated',
+          description: `Timestamp format set to: **${value}**`,
+          timestamp: true
+        }]
+      });
+      break;
+    }
+
+    default:
+      await ctx.editReply({
+        content: `Unknown output action: ${action}. Available: toggle-highlighting, toggle-paging, set-max-length, set-timestamp`,
+        ephemeral: true
+      });
+  }
+}
+
+// Proxy settings management
+async function handleProxySettings(ctx: any, settings: UnifiedBotSettings, updateSettings: any, action?: string, value?: string) {
+  if (!action) {
+    await ctx.editReply({
+      embeds: [{
+        color: 0x0099ff,
+        title: '🌐 Proxy Settings',
+        description: 'Available actions: `enable`, `disable`, `set-url`, `add-no-proxy`, `remove-no-proxy`',
+        fields: [{
+          name: 'Current Settings',
+          value: `Proxy: ${settings.proxyEnabled ? 'Enabled' : 'Disabled'}\nProxy URL: ${settings.proxyUrl || 'Not set'}\nNo-Proxy Domains: ${settings.noProxyDomains.length > 0 ? settings.noProxyDomains.join(', ') : 'None'}`,
+          inline: false
+        }],
+        timestamp: true
+      }]
+    });
+    return;
+  }
+
+  switch (action) {
+    case 'enable': {
+      const url = value || settings.proxyUrl;
+      if (!url) {
+        await ctx.editReply({
+          content: 'A proxy URL is required to enable the proxy. Usage: `/settings category:proxy action:enable value:http://host:port`',
+          ephemeral: true
+        });
+        return;
+      }
+      updateSettings({ proxyEnabled: true, proxyUrl: url });
+      await ctx.editReply({
+        embeds: [{
+          color: 0x00ff00,
+          title: '✅ Proxy Enabled',
+          description: `Proxy enabled with URL: \`${url}\``,
+          timestamp: true
+        }]
+      });
+      break;
+    }
+
+    case 'disable': {
+      updateSettings({ proxyEnabled: false });
+      await ctx.editReply({
+        embeds: [{
+          color: 0x00ff00,
+          title: '✅ Proxy Disabled',
+          description: 'Proxy has been disabled.',
+          timestamp: true
+        }]
+      });
+      break;
+    }
+
+    case 'set-url': {
+      if (!value) {
+        await ctx.editReply({
+          content: 'A proxy URL value is required. Usage: `/settings category:proxy action:set-url value:http://host:port`',
+          ephemeral: true
+        });
+        return;
+      }
+      updateSettings({ proxyUrl: value });
+      await ctx.editReply({
+        embeds: [{
+          color: 0x00ff00,
+          title: '✅ Proxy URL Updated',
+          description: `Proxy URL set to: \`${value}\``,
+          timestamp: true
+        }]
+      });
+      break;
+    }
+
+    case 'add-no-proxy': {
+      if (!value) {
+        await ctx.editReply({
+          content: 'A domain is required. Usage: `/settings category:proxy action:add-no-proxy value:example.com`',
+          ephemeral: true
+        });
+        return;
+      }
+      if (settings.noProxyDomains.includes(value)) {
+        await ctx.editReply({
+          content: `Domain "${value}" is already in the no-proxy list.`,
+          ephemeral: true
+        });
+        return;
+      }
+      updateSettings({ noProxyDomains: [...settings.noProxyDomains, value] });
+      await ctx.editReply({
+        embeds: [{
+          color: 0x00ff00,
+          title: '✅ No-Proxy Domain Added',
+          description: `Added \`${value}\` to the no-proxy list.`,
+          timestamp: true
+        }]
+      });
+      break;
+    }
+
+    case 'remove-no-proxy': {
+      if (!value || !settings.noProxyDomains.includes(value)) {
+        await ctx.editReply({
+          content: `Domain "${value}" is not in the no-proxy list.`,
+          ephemeral: true
+        });
+        return;
+      }
+      updateSettings({ noProxyDomains: settings.noProxyDomains.filter(d => d !== value) });
+      await ctx.editReply({
+        embeds: [{
+          color: 0x00ff00,
+          title: '✅ No-Proxy Domain Removed',
+          description: `Removed \`${value}\` from the no-proxy list.`,
+          timestamp: true
+        }]
+      });
+      break;
+    }
+
+    default:
+      await ctx.editReply({
+        content: `Unknown proxy action: ${action}. Available: enable, disable, set-url, add-no-proxy, remove-no-proxy`,
+        ephemeral: true
+      });
+  }
+}
+
+// Developer settings management
+async function handleDeveloperSettings(ctx: any, settings: UnifiedBotSettings, updateSettings: any, action?: string, value?: string) {
+  if (!action) {
+    await ctx.editReply({
+      embeds: [{
+        color: 0x0099ff,
+        title: '🔧 Developer Settings',
+        description: 'Available actions: `toggle-debug`, `toggle-verbose`, `toggle-metrics`',
+        fields: [{
+          name: 'Current Settings',
+          value: `Debug Mode: ${settings.enableDebugMode ? 'On' : 'Off'}\nVerbose Errors: ${settings.verboseErrorReporting ? 'On' : 'Off'}\nPerformance Metrics: ${settings.enablePerformanceMetrics ? 'On' : 'Off'}`,
+          inline: false
+        }],
+        timestamp: true
+      }]
+    });
+    return;
+  }
+
+  switch (action) {
+    case 'toggle-debug': {
+      const next = !settings.enableDebugMode;
+      updateSettings({ enableDebugMode: next });
+      await ctx.editReply({
+        embeds: [{
+          color: 0x00ff00,
+          title: '✅ Debug Mode Updated',
+          description: `Debug mode: **${next ? 'Enabled' : 'Disabled'}**`,
+          timestamp: true
+        }]
+      });
+      break;
+    }
+
+    case 'toggle-verbose': {
+      const next = !settings.verboseErrorReporting;
+      updateSettings({ verboseErrorReporting: next });
+      await ctx.editReply({
+        embeds: [{
+          color: 0x00ff00,
+          title: '✅ Verbose Error Reporting Updated',
+          description: `Verbose error reporting: **${next ? 'Enabled' : 'Disabled'}**`,
+          timestamp: true
+        }]
+      });
+      break;
+    }
+
+    case 'toggle-metrics': {
+      const next = !settings.enablePerformanceMetrics;
+      updateSettings({ enablePerformanceMetrics: next });
+      await ctx.editReply({
+        embeds: [{
+          color: 0x00ff00,
+          title: '✅ Performance Metrics Updated',
+          description: `Performance metrics: **${next ? 'Enabled' : 'Disabled'}**`,
+          timestamp: true
+        }]
+      });
+      break;
+    }
+
+    default:
+      await ctx.editReply({
+        content: `Unknown developer action: ${action}. Available: toggle-debug, toggle-verbose, toggle-metrics`,
+        ephemeral: true
+      });
+  }
+}
+
+// Reset all settings to defaults
+async function handleResetSettings(ctx: any, settings: UnifiedBotSettings, updateSettings: any, action?: string) {
+  if (action !== 'confirm') {
+    await ctx.editReply({
+      embeds: [{
+        color: 0xff6600,
+        title: '⚠️ Reset All Settings',
+        description: 'This will reset **all** bot settings to their default values. This action cannot be undone.',
+        fields: [{
+          name: 'To Confirm',
+          value: 'Run `/settings category:reset action:confirm` to proceed.',
+          inline: false
+        }],
+        timestamp: true
+      }]
+    });
+    return;
+  }
+
+  updateSettings({ ...UNIFIED_DEFAULT_SETTINGS });
   await ctx.editReply({
     embeds: [{
-      color: 0x0099ff,
-      title: '🎨 Output Settings',
-      description: 'Output settings management (placeholder)',
+      color: 0x00ff00,
+      title: '✅ Settings Reset',
+      description: 'All bot settings have been reset to their default values.',
       timestamp: true
     }]
   });
 }
 
-async function handleProxySettings(ctx: any, settings: any, updateSettings: any, action?: string, value?: string) {
-  await ctx.editReply({
-    embeds: [{
-      color: 0x0099ff,
-      title: '🌐 Proxy Settings',
-      description: 'Proxy settings management (placeholder)',
-      timestamp: true
-    }]
-  });
-}
-
-async function handleDeveloperSettings(ctx: any, settings: any, updateSettings: any, action?: string, value?: string) {
-  await ctx.editReply({
-    embeds: [{
-      color: 0x0099ff,
-      title: '🔧 Developer Settings',
-      description: 'Developer settings management (placeholder)',
-      timestamp: true
-    }]
-  });
-}
-
-async function handleResetSettings(ctx: any, settings: any, updateSettings: any, action?: string) {
-  await ctx.editReply({
-    embeds: [{
-      color: 0xff6600,
-      title: '⚠️ Reset Settings',
-      description: 'Settings reset functionality (placeholder)',
-      timestamp: true
-    }]
-  });
-}
-
+// Generate todos by scanning a code file for TODO/FIXME-style comments
 async function generateTodosFromCode(ctx: any, filePath: string, rateTier?: string) {
+  let fileContent: string;
+  try {
+    fileContent = await Deno.readTextFile(filePath);
+  } catch (error) {
+    await ctx.editReply({
+      embeds: [{
+        color: 0xff0000,
+        title: '❌ Cannot Read File',
+        description: `Failed to read file: \`${filePath}\``,
+        fields: [{
+          name: 'Error',
+          value: `\`${(error instanceof Error ? error.message : String(error)).substring(0, 500)}\``,
+          inline: false
+        }],
+        timestamp: true
+      }]
+    });
+    return;
+  }
+
+  // Match TODO / FIXME / HACK / XXX / BUG markers in comments
+  const markerRegex = /(?:\/\/|#|\/\*|\*)\s*(TODO|FIXME|HACK|XXX|BUG)\b[:\-\s]*(.*)/gi;
+  const lines = fileContent.split('\n');
+  const generated: TodoItem[] = [];
+
+  const priorityForMarker: Record<string, 'low' | 'medium' | 'high' | 'critical'> = {
+    TODO: 'medium',
+    FIXME: 'high',
+    BUG: 'critical',
+    HACK: 'high',
+    XXX: 'low'
+  };
+
+  lines.forEach((line, index) => {
+    markerRegex.lastIndex = 0;
+    const match = markerRegex.exec(line);
+    if (match) {
+      const marker = match[1].toUpperCase();
+      const text = (match[2] || '').trim() || `${marker} marker`;
+      const content = `[${marker}] ${text} (${filePath}:${index + 1})`;
+      const todo: TodoItem = {
+        id: generateTodoId(),
+        content,
+        priority: priorityForMarker[marker] || 'medium',
+        completed: false,
+        createdAt: new Date(),
+        estimatedTokens: estimateTokens(content),
+        rateLimitTier: rateTier
+      };
+      todos.push(todo);
+      generated.push(todo);
+    }
+  });
+
+  if (generated.length === 0) {
+    await ctx.editReply({
+      embeds: [{
+        color: 0xffaa00,
+        title: '🔄 No Todos Generated',
+        description: `No TODO/FIXME/HACK/XXX/BUG markers found in \`${filePath}\`.`,
+        timestamp: true
+      }]
+    });
+    return;
+  }
+
+  const preview = generated.slice(0, 10).map(todo =>
+    `• **${todo.priority.toUpperCase()}**: ${todo.content.substring(0, 100)}${todo.content.length > 100 ? '...' : ''}`
+  ).join('\n');
+
   await ctx.editReply({
     embeds: [{
-      color: 0x0099ff,
-      title: '🔄 Generating Todos',
-      description: 'Todo generation from code (placeholder)',
+      color: 0x00ff00,
+      title: '✅ Todos Generated',
+      description: `Generated **${generated.length}** todo(s) from \`${filePath}\`.`,
+      fields: [{
+        name: 'Preview',
+        value: preview,
+        inline: false
+      }],
+      footer: {
+        text: 'Use /todos action:list to see all todos'
+      },
       timestamp: true
     }]
   });
 }
 
+// Sort the active todos by priority (critical → low) and display them
 async function prioritizeTodos(ctx: any, rateTier?: string) {
+  const activeTodos = todos.filter(t => !t.completed);
+
+  if (activeTodos.length === 0) {
+    await ctx.editReply({
+      embeds: [{
+        color: 0xffaa00,
+        title: '📊 No Todos to Prioritize',
+        description: 'There are no active todos to prioritize.',
+        timestamp: true
+      }]
+    });
+    return;
+  }
+
+  const priorityOrder: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+
+  // Re-order the in-memory store so active todos are sorted by priority,
+  // keeping completed todos afterwards.
+  const completedTodos = todos.filter(t => t.completed);
+  activeTodos.sort((a, b) =>
+    (priorityOrder[a.priority] - priorityOrder[b.priority]) ||
+    (a.createdAt.getTime() - b.createdAt.getTime())
+  );
+  todos = [...activeTodos, ...completedTodos];
+
+  const prioritizedList = activeTodos.slice(0, 15).map((todo, i) =>
+    `${i + 1}. **${todo.priority.toUpperCase()}** — ${todo.content.substring(0, 90)}${todo.content.length > 90 ? '...' : ''} (\`${todo.id.substring(0, 8)}\`)`
+  ).join('\n');
+
+  const counts = {
+    critical: activeTodos.filter(t => t.priority === 'critical').length,
+    high: activeTodos.filter(t => t.priority === 'high').length,
+    medium: activeTodos.filter(t => t.priority === 'medium').length,
+    low: activeTodos.filter(t => t.priority === 'low').length
+  };
+
   await ctx.editReply({
     embeds: [{
       color: 0x0099ff,
-      title: '📊 Prioritizing Todos',
-      description: 'Todo prioritization (placeholder)',
+      title: '📊 Prioritized Todos',
+      description: prioritizedList,
+      fields: [{
+        name: 'Breakdown',
+        value: `🔴 Critical: ${counts.critical} • 🟠 High: ${counts.high} • 🔵 Medium: ${counts.medium} • ⚪ Low: ${counts.low}`,
+        inline: false
+      }],
       timestamp: true
     }]
   });
 }
 
+// Remove an MCP server by name
 async function removeMCPServer(ctx: any, serverName: string) {
+  const index = mcpServers.findIndex(s => s.name === serverName);
+
+  if (index === -1) {
+    await ctx.editReply({
+      embeds: [{
+        color: 0xff0000,
+        title: '❌ Server Not Found',
+        description: `No MCP server found with name: \`${serverName}\``,
+        timestamp: true
+      }]
+    });
+    return;
+  }
+
+  mcpServers.splice(index, 1);
+
   await ctx.editReply({
     embeds: [{
-      color: 0x0099ff,
-      title: '🗑️ Removing MCP Server',
-      description: 'MCP server removal (placeholder)',
+      color: 0x00ff00,
+      title: '🗑️ MCP Server Removed',
+      description: `MCP server \`${serverName}\` has been removed.`,
+      footer: {
+        text: `${mcpServers.length} server(s) remaining`
+      },
       timestamp: true
     }]
   });
 }
 
+// Test connectivity to a configured MCP server
 async function testMCPConnection(ctx: any, serverName: string) {
+  const server = mcpServers.find(s => s.name === serverName);
+
+  if (!server) {
+    await ctx.editReply({
+      embeds: [{
+        color: 0xff0000,
+        title: '❌ Server Not Found',
+        description: `No MCP server found with name: \`${serverName}\``,
+        timestamp: true
+      }]
+    });
+    return;
+  }
+
+  let success = false;
+  let detail = '';
+
+  try {
+    switch (server.type) {
+      case 'http': {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
+        try {
+          const response = await fetch(server.url, { signal: controller.signal });
+          success = response.ok || response.status < 500;
+          detail = `HTTP ${response.status} ${response.statusText}`;
+        } finally {
+          clearTimeout(timeout);
+        }
+        break;
+      }
+
+      case 'websocket': {
+        success = await new Promise<boolean>((resolve) => {
+          try {
+            const ws = new WebSocket(server.url);
+            const timer = setTimeout(() => {
+              try { ws.close(); } catch { /* ignore */ }
+              resolve(false);
+            }, 5000);
+            ws.onopen = () => {
+              clearTimeout(timer);
+              try { ws.close(); } catch { /* ignore */ }
+              resolve(true);
+            };
+            ws.onerror = () => {
+              clearTimeout(timer);
+              resolve(false);
+            };
+          } catch {
+            resolve(false);
+          }
+        });
+        detail = success ? 'WebSocket handshake succeeded' : 'WebSocket connection failed';
+        break;
+      }
+
+      case 'local':
+      case 'ssh':
+      default: {
+        // Local processes and SSH endpoints cannot be probed over the network
+        // here; mark as unknown and report that a manual check is required.
+        detail = `Connection testing is not automated for "${server.type}" servers.`;
+        break;
+      }
+    }
+  } catch (error) {
+    success = false;
+    detail = error instanceof Error ? error.message : String(error);
+  }
+
+  // Update stored status
+  if (server.type === 'local' || server.type === 'ssh') {
+    server.status = 'unknown';
+  } else {
+    server.status = success ? 'connected' : 'error';
+    if (success) server.lastConnected = new Date();
+  }
+
+  const statusColor = server.status === 'connected' ? 0x00ff00 : server.status === 'error' ? 0xff0000 : 0xffaa00;
+  const statusEmoji = server.status === 'connected' ? '🟢' : server.status === 'error' ? '🔴' : '⚫';
+
   await ctx.editReply({
     embeds: [{
-      color: 0x0099ff,
-      title: '🔍 Testing MCP Connection',
-      description: 'MCP connection test (placeholder)',
+      color: statusColor,
+      title: `${statusEmoji} MCP Connection Test`,
+      fields: [
+        { name: 'Server', value: server.name, inline: true },
+        { name: 'Type', value: server.type, inline: true },
+        { name: 'Status', value: server.status, inline: true },
+        { name: 'URL', value: `\`${server.url}\``, inline: false },
+        { name: 'Detail', value: detail.substring(0, 1000) || 'No additional detail', inline: false }
+      ],
       timestamp: true
     }]
   });
 }
 
+// Show an aggregate status overview of all MCP servers
 async function showMCPStatus(ctx: any) {
+  if (mcpServers.length === 0) {
+    await ctx.editReply({
+      embeds: [{
+        color: 0xffaa00,
+        title: '📊 MCP Status',
+        description: 'No MCP servers configured. Use `/mcp action:add` to add one.',
+        timestamp: true
+      }]
+    });
+    return;
+  }
+
+  const counts = {
+    connected: mcpServers.filter(s => s.status === 'connected').length,
+    disconnected: mcpServers.filter(s => s.status === 'disconnected').length,
+    error: mcpServers.filter(s => s.status === 'error').length,
+    unknown: mcpServers.filter(s => s.status === 'unknown').length
+  };
+
+  const serverDetails = mcpServers.map(server => {
+    const statusEmoji = server.status === 'connected' ? '🟢' :
+                       server.status === 'error' ? '🔴' :
+                       server.status === 'disconnected' ? '🟡' : '⚫';
+    const lastConnected = server.lastConnected
+      ? `last: ${formatDuration(Date.now() - server.lastConnected.getTime())} ago`
+      : 'never connected';
+    return `${statusEmoji} **${server.name}** (${server.type}) — ${server.status}, ${lastConnected}`;
+  }).join('\n');
+
   await ctx.editReply({
     embeds: [{
       color: 0x0099ff,
-      title: '📊 MCP Status',
-      description: 'MCP status overview (placeholder)',
+      title: '📊 MCP Status Overview',
+      description: serverDetails,
+      fields: [{
+        name: 'Summary',
+        value: `🟢 Connected: ${counts.connected} • 🟡 Disconnected: ${counts.disconnected} • 🔴 Error: ${counts.error} • ⚫ Unknown: ${counts.unknown}`,
+        inline: false
+      }],
+      footer: {
+        text: `${mcpServers.length} server(s) total`
+      },
       timestamp: true
     }]
   });
