@@ -1,5 +1,6 @@
 // Agent command implementation
 import { SlashCommandBuilder } from "npm:discord.js@14.14.1";
+import { sendToClaudeCode } from "../claude/client.ts";
 
 // Agent types and interfaces
 export interface AgentConfig {
@@ -375,23 +376,64 @@ async function chatWithAgent(
     }]
   });
 
-  // Here would be the actual Claude API call with agent configuration
-  // For now, we'll simulate the response
-  setTimeout(async () => {
+  // Execute the actual Claude Code call with the agent's specialized prompt
+  const workDir = deps?.workDir || Deno.cwd();
+  const controller = new AbortController();
+
+  try {
+    const result = await sendToClaudeCode(
+      workDir,
+      enhancedPrompt,
+      controller
+    );
+
+    const responseText = result.response || 'No response received.';
+    // Discord embed descriptions are limited to 4096 characters
+    const truncatedResponse = responseText.length > 3900
+      ? `${responseText.substring(0, 3900)}\n\n…(truncated)`
+      : responseText;
+
+    // Update session statistics for the active session
+    const session = agentSessions.find(
+      s => s.agentName === activeAgentName && s.status === 'active'
+    );
+    if (session) {
+      session.messageCount += 1;
+      session.totalCost += result.cost || 0;
+      session.lastActivity = new Date();
+    }
+
+    const costText = result.cost !== undefined ? `$${result.cost.toFixed(4)}` : 'N/A';
+    const durationText = result.duration !== undefined ? `${(result.duration / 1000).toFixed(1)}s` : 'N/A';
+
     await ctx.editReply({
       embeds: [{
         color: 0x00ff00,
         title: `🤖 ${agent.name} Response`,
-        description: `[Agent would respond here using ${agent.model} with specialized prompting for ${agent.capabilities.join(', ')}]`,
+        description: truncatedResponse,
         fields: [
           { name: 'Status', value: 'Completed ✅', inline: true },
-          { name: 'Tokens Used', value: 'Est. 150 tokens', inline: true },
-          { name: 'Note', value: 'This is a placeholder response. Full integration would call Claude with agent-specific configuration.', inline: false }
+          { name: 'Model', value: result.modelUsed || agent.model, inline: true },
+          { name: 'Cost', value: costText, inline: true },
+          { name: 'Duration', value: durationText, inline: true },
+          ...(result.sessionId ? [{ name: 'Session', value: `\`${result.sessionId.substring(0, 12)}\``, inline: true }] : [])
         ],
         timestamp: true
       }]
     });
-  }, 2000);
+  } catch (error) {
+    await ctx.editReply({
+      embeds: [{
+        color: 0xff0000,
+        title: `❌ ${agent.name} Error`,
+        description: `Failed to get a response from Claude.`,
+        fields: [
+          { name: 'Error', value: `\`${(error instanceof Error ? error.message : String(error)).substring(0, 1000)}\``, inline: false }
+        ],
+        timestamp: true
+      }]
+    });
+  }
 }
 
 async function showAgentStatus(ctx: any) {

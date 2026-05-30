@@ -135,6 +135,8 @@ export class ProcessCrashHandler {
           return await this.recoverWorktreeProcess(report);
         case 'claude':
           return await this.recoverClaudeProcess(report);
+        case 'main':
+          return await this.recoverMainProcess(report);
         default:
           console.warn(`Recovery not implemented for process type: ${report.processType}`);
           return false;
@@ -194,6 +196,27 @@ export class ProcessCrashHandler {
       return true;
     } catch (error) {
       console.error('Failed to recover Claude process:', error);
+      return false;
+    }
+  }
+
+  // Recover the main process after an uncaught exception or unhandled rejection.
+  // The main process cannot be restarted from within itself, so recovery here
+  // means keeping the bot alive: run housekeeping and confirm the process can
+  // continue handling subsequent requests rather than crashing outright.
+  private async recoverMainProcess(report: CrashReport): Promise<boolean> {
+    try {
+      console.warn(
+        `Main process error contained (${report.context || 'no context'}); ` +
+        `keeping the bot alive and continuing.`
+      );
+
+      // Clean up old crash reports to avoid unbounded growth after repeated errors
+      this.cleanup();
+
+      return true;
+    } catch (error) {
+      console.error('Failed to recover main process:', error);
       return false;
     }
   }
